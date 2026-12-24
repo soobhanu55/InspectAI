@@ -1,0 +1,2 @@
+storageClassName: ebs-csi-default-sc   # created by the EBS CSI add-on, deleted with its claim
+bridge: {implementation: go}

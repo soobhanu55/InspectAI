@@ -1,0 +1,8 @@
+Wait for the pods, then check the whole pipeline:
+
+  kubectl -n {{ .Release.Namespace }} get pods -w
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+
+Open the API (it has no login, so the chart does not expose it to the internet):
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/backend 7860:80

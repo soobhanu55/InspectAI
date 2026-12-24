@@ -63,6 +63,48 @@ kubectl apply -k deploy/k8s/base          # needs an image named inspectai:lates
 
 Known limits, stated plainly: the API and the worker share a SQLite file on a ReadWriteOnce volume, so the worker has a pod affinity to the API's node and runs as a single replica (a shared database such as the TimescaleDB would remove this); Mosquitto allows anonymous clients inside the namespace and needs authentication and TLS in production; the app image runs as root; the HorizontalPodAutoscaler needs metrics-server, which kind does not ship; there is no Ingress, the frontend is a static site hosted separately.
 
+## Helm chart (`deploy/helm/inspectai`)
+
+The same stack as a Helm chart, with the image, storage class, resources, autoscaling, network policies and bridge as values. `deploy/helm/check_parity.py`
+fails CI if the chart's defaults and the Kustomize manifests ever describe different objects. `helm test` is an end-to-end check: a camera pod publishes
+40 frames over MQTT and the test passes only when the API reports all 40 from TimescaleDB.
+
+```bash
+kubectl create namespace inspectai
+kubectl -n inspectai create secret generic timescaledb-credentials --from-literal=password="$(openssl rand -hex 16)"
+helm install inspectai deploy/helm/inspectai -n inspectai --set bridge.implementation=go --wait --timeout 10m
+helm test inspectai -n inspectai --logs
+```
+
+## AWS (`deploy/aws`, Terraform)
+
+An EKS cluster for a demo that you create, show and delete: VPC, one spot node, ECR, the EBS, metrics-server and network-policy add-ons, pod identity
+instead of stored keys, and a budget alarm. The cluster API accepts only your own IP range, and the application is not exposed to the internet because it has no login.
+
+```bash
+cd deploy/aws
+ADMIN_CIDR=<your ip>/32 BUDGET_EMAIL=<you> ./up.sh     # shows the plan and asks first; costs money until down.sh
+./down.sh
+```
+
+**Status:** validated and tested against a mocked AWS provider (`terraform test`, also in CI). It has not been applied to a real AWS account yet.
+
+## Go bridge (`bridge-go`)
+
+A Go replacement for the MQTT to Redis bridge. It acknowledges a frame to the MQTT broker only after Redis has stored it, and keeps its MQTT session across
+restarts. Both bridges are tested against one shared contract file (`bridge-go/testdata/contract.json`), so they write the same stream entries.
+
+| Real Mosquitto and Redis containers, 40 KB frames, 3 runs each | Python bridge | Go bridge |
+|---|---|---|
+| Throughput, median | 3,924 frames/s | 4,485 frames/s |
+| Memory after the run | 24.6 MiB | 7.2 MiB |
+| Frames lost when Redis restarts (of 600 at 100/s) | 350, 338, 347 | 0, 0, 0 |
+| Frames lost when the bridge restarts (of 600 at 100/s) | 162, 163, 161 | 0, 0, 0 |
+
+Speed is not the reason to use it: a camera line sends far fewer frames than either can forward. The losses are. The Python bridge starts a new MQTT session
+every time, so frames sent while it is down are gone. A redelivered frame can appear twice on the stream (once in six outage runs); the worker already stores
+a repeated frame only once. Protection ends at Mosquitto's queue limit (1,000 messages by default). Repeat with `python bridge-go/bench/bench.py`.
+
 ### Measured on real detector output (`docs/monitoring_eval.md`)
 
 The real fine-tuned YOLOv8n ran over 90 held-out NEU-DET test images, clean and with camera faults; streams of 900 frames (baseline of 150, a fault from frame 450) were replayed through the real monitor, 200 random streams per scenario. The 180 test images were split: the even half was used to diagnose and fix the monitor, this table is on the odd half, which that work never touched.

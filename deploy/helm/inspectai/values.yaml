@@ -1,0 +1,22 @@
+# The defaults render the same objects as deploy/k8s/base (checked by deploy/helm/check_parity.py).
+image: {repository: inspectai, tag: latest, pullPolicy: IfNotPresent}
+
+bridge:
+  implementation: python   # python (part of the main image) or go (bridge-go/, its own image)
+  goImage: {repository: inspectai-bridge, tag: latest, pullPolicy: IfNotPresent}
+
+config:
+  ENVIRONMENT: production
+  BASELINE_FRAMES: "150"
+  STALL_SECONDS: "30"
+
+# A secret with the key "password". Not created by the chart, so the password never lands in the release history.
+timescaledb: {existingSecret: timescaledb-credentials, storage: 2Gi}
+data: {storage: 1Gi}       # SQLite log, shared by the API and the worker
+storageClassName: ""       # empty: the cluster's default class
+
+resources:   # API and stream worker, each
+  requests: {cpu: 200m, memory: 768Mi}
+  limits: {memory: 3Gi}
+autoscaling: {enabled: true, minReplicas: 1, maxReplicas: 3, targetCPU: 70}   # needs metrics-server
+networkPolicy: {enabled: true}   # needs a network plugin that enforces NetworkPolicy
