@@ -4,23 +4,25 @@ on:
     branches: [main]
 
 jobs:
-  deploy-backend:
+  publish-images:   # GitHub's registry is free for public images; deploy/azure pulls from it
     runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write}
+    strategy:
+      matrix:
+        include:
+          - {image: inspectai, context: .}
+          - {image: inspectai-bridge, context: bridge-go}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.11"}
-      - run: pip install huggingface_hub
-      - run: |
-          python -c "
-          from huggingface_hub import HfApi
-          api = HfApi(token='${{ secrets.HF_TOKEN }}')
-          api.upload_folder(
-            folder_path='.',
-            repo_id='${{ secrets.HF_USERNAME }}/inspectai',
-            repo_type='space',
-          )
-          "
+      - uses: docker/login-action@v3
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
 
   deploy-frontend:
     runs-on: ubuntu-latest

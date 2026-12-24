@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inspectai-config
+  labels:
+    {{- include "inspectai.labels" . | nindent 4 }}
+data:
+  REDIS_URL: redis://redis:6379/0
+  MQTT_URL: mqtt://mosquitto:1883
+  SQLITE_DB: /data/db/inspect.db
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mosquitto-config
+  labels:
+    {{- include "inspectai.labels" . | nindent 4 }}
+data:
+  mosquitto.conf: |
+    # Anonymous access inside the cluster network only. Production: password file or client certificates, and TLS.
+    listener 1883
+    allow_anonymous true
+    persistence false

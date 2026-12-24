@@ -58,8 +58,9 @@ def test_every_long_running_workload_has_probes_requests_and_a_memory_limit():
     for d in workloads:
         c = d["spec"]["template"]["spec"]["containers"][0]
         assert c["resources"]["requests"] and "memory" in c["resources"]["limits"], d["metadata"]["name"]
-        if d["metadata"]["name"] != "mqtt-bridge":  # the bridge has no port to probe
-            assert "readinessProbe" in c and "livenessProbe" in c, d["metadata"]["name"]
+        assert "readinessProbe" in c, d["metadata"]["name"]
+        if d["metadata"]["name"] != "mqtt-bridge":  # its port shows the subscription, it says nothing about liveness
+            assert "livenessProbe" in c, d["metadata"]["name"]
 
 
 def test_the_database_password_is_never_in_the_repository():

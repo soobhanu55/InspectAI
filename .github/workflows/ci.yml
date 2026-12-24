@@ -72,6 +72,30 @@ jobs:
         with: {node-version: "20"}
       - run: cd frontend && npm ci && npm run build
 
+  bridge-go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: bridge-go/go.mod, cache-dependency-path: bridge-go/go.sum}
+      - working-directory: bridge-go
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - working-directory: deploy/azure   # the tests use a mocked Azure provider: no account, no cost
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+
   kubernetes:
     # Deploys the whole stack to a throwaway kind cluster and pushes frames through it:
     # camera job -> MQTT (Mosquitto) -> bridge -> Redis Stream -> worker (YOLO) -> TimescaleDB -> API.
@@ -97,6 +121,9 @@ jobs:
           for d in redis mosquitto backend stream-worker mqtt-bridge; do kubectl -n inspectai rollout status deployment/$d --timeout=600s; done
       - name: Smoke test, 40 synthetic frames from MQTT to TimescaleDB
         run: |
+          # the first camera run may start before the bridge has subscribed; every workload is ready now, so run it again
+          kubectl -n inspectai delete job smoke-camera
+          kubectl apply -f /tmp/rendered.yaml
           kubectl -n inspectai wait --for=condition=complete job/smoke-camera --timeout=300s
           kubectl -n inspectai port-forward svc/backend 7860:80 &
           sleep 5
@@ -117,6 +144,20 @@ jobs:
         run: |
           kubectl -n inspectai get hpa backend
           test "$(kubectl -n inspectai get networkpolicy -o name | wc -l)" -ge 5
+      - name: Helm chart, same objects as the manifests
+        run: |
+          helm lint deploy/helm/inspectai
+          python3 deploy/helm/check_parity.py
+      - name: Helm chart with the Go bridge, tested end to end
+        run: |
+          kubectl delete namespace inspectai --timeout=180s
+          docker build -t inspectai-bridge:ci bridge-go
+          kind load docker-image inspectai-bridge:ci --name inspectai
+          kubectl create namespace inspectai
+          kubectl -n inspectai create secret generic timescaledb-credentials --from-literal=password=ci-only-not-a-secret
+          helm install inspectai deploy/helm/inspectai -n inspectai --set image.tag=ci \
+            --set bridge.implementation=go --set bridge.goImage.tag=ci --wait --timeout 10m
+          helm test inspectai -n inspectai --logs
       - name: Diagnostics on failure
         if: failure()
         run: |

@@ -20,11 +20,11 @@ Camera / gateway → MQTT (Mosquitto, QoS 1) → bridge → Redis Stream (consum
 
 ## Tech Choices Explained
 - **Groq API (llama-3.3-70b-versatile):** Selected for its incredible speed and free tier allowing 500K tokens/day without a credit card.
-- **YOLOv8n (CPU-only):** Nano version is extremely lightweight, providing fast object detection (~200ms) on HuggingFace's free CPU tier.
+- **YOLOv8n (CPU-only):** Nano version is extremely lightweight, providing fast object detection (~200ms) on a CPU.
 - **sentence-transformers/all-MiniLM-L6-v2:** High-quality local embeddings, ensuring GDPR safety by not sending queries to an external API.
 - **cross-encoder/ms-marco-MiniLM-L-6-v2:** Used for reranking RAG results locally to improve document retrieval accuracy without extra cost.
 - **ChromaDB & rank-bm25:** Used for the Vector Database and Sparse RAG, giving a powerful hybrid search without needing a cloud database subscription.
-- **HuggingFace Spaces & Vercel:** Best-in-class free hosting for Docker/FastAPI backends and React frontends.
+- **Vercel:** free hosting for the React frontend. The backend runs locally with Docker Compose or on Kubernetes (Hugging Face now asks for a paid plan to create Docker Spaces).
 
 ## MLOps Practices Explained
 - **Prometheus counters/histograms/gauges:** inspections by machine, defect type and severity; vision and end-to-end latency; stream frames by outcome, queue delay and lag; defect rate per machine; alert events. The stream worker serves its own `/metrics` on port 9108. Earlier versions defined the latency histograms and the defect-rate gauge but never updated them; they are wired now.
@@ -62,6 +62,49 @@ kubectl apply -k deploy/k8s/base          # needs an image named inspectai:lates
 **Tested on every push** (the `kubernetes` CI job): a throwaway `kind` cluster, `kubectl apply --dry-run=server` of every manifest, the real image built and loaded, all workloads rolled out, then a camera Job publishes 40 frames over MQTT and the job asserts they arrive in TimescaleDB through the bridge, Redis Stream and the YOLO worker, with the stream lag back at 0. That proves the manifests deploy and the pipeline works inside a cluster; it does not prove production readiness.
 
 Known limits, stated plainly: the API and the worker share a SQLite file on a ReadWriteOnce volume, so the worker has a pod affinity to the API's node and runs as a single replica (a shared database such as the TimescaleDB would remove this); Mosquitto allows anonymous clients inside the namespace and needs authentication and TLS in production; the app image runs as root; the HorizontalPodAutoscaler needs metrics-server, which kind does not ship; there is no Ingress, the frontend is a static site hosted separately.
+
+## Helm chart (`deploy/helm/inspectai`)
+
+The same stack as a Helm chart, with the image, storage class, resources, autoscaling, network policies and bridge as values. `deploy/helm/check_parity.py`
+fails CI if the chart's defaults and the Kustomize manifests ever describe different objects. `helm test` is an end-to-end check: a camera pod publishes
+40 frames over MQTT and the test passes only when the API reports all 40 from TimescaleDB.
+
+```bash
+kubectl create namespace inspectai
+kubectl -n inspectai create secret generic timescaledb-credentials --from-literal=password="$(openssl rand -hex 16)"
+helm install inspectai deploy/helm/inspectai -n inspectai --set bridge.implementation=go --wait --timeout 10m
+helm test inspectai -n inspectai --logs
+```
+
+## Azure (`deploy/azure`, Terraform)
+
+A one-node AKS cluster to create, show and delete: free control plane, Cilium network policies, managed identity instead of stored keys, and an API that
+accepts only your own IP. The images come from GitHub's free registry. It is sized for an Azure for Students subscription ($100 credit, no credit card), and
+`up.sh` stops if the subscription has no spending limit. The application is not exposed to the internet because it has no login.
+
+```bash
+cd deploy/azure        # in Azure Cloud Shell
+./up.sh                # shows the plan and asks first
+./down.sh
+```
+
+**Status:** validated and tested against a mocked Azure provider (`terraform test`, also in CI). It has not been applied to a real subscription yet.
+
+## Go bridge (`bridge-go`)
+
+A Go replacement for the MQTT to Redis bridge. It acknowledges a frame to the MQTT broker only after Redis has stored it, and keeps its MQTT session across
+restarts. Both bridges are tested against one shared contract file (`bridge-go/testdata/contract.json`), so they write the same stream entries.
+
+| Real Mosquitto and Redis containers, 40 KB frames, 3 runs each | Python bridge | Go bridge |
+|---|---|---|
+| Throughput, median | 3,924 frames/s | 4,485 frames/s |
+| Memory after the run | 24.6 MiB | 7.2 MiB |
+| Frames lost when Redis restarts (of 600 at 100/s) | 350, 338, 347 | 0, 0, 0 |
+| Frames lost when the bridge restarts (of 600 at 100/s) | 162, 163, 161 | 0, 0, 0 |
+
+Speed is not the reason to use it: a camera line sends far fewer frames than either can forward. The losses are. The Python bridge starts a new MQTT session
+every time, so frames sent while it is down are gone. A redelivered frame can appear twice on the stream (once in six outage runs); the worker already stores
+a repeated frame only once. Protection ends at Mosquitto's queue limit (1,000 messages by default). Repeat with `python bridge-go/bench/bench.py`.
 
 ### Measured on real detector output (`docs/monitoring_eval.md`)
 
@@ -126,16 +169,13 @@ Both methods hit 100% on this set — worth being honest about what that does an
    ```
 
 ## Free Deployment Guide Step by Step
-1. **Backend (HuggingFace Spaces):**
-   - Create a new Space on HuggingFace and select "Docker" as the SDK.
-   - Set the `GROQ_API_KEY` in the space settings.
-   - Push the contents of the `inspectai` repository to the Space.
+1. **Backend:** Docker Compose on your own machine (above), or a Kubernetes cluster on student credit (`deploy/azure`).
 2. **Frontend (Vercel):**
    - Import the `frontend` folder to a new Vercel project.
-   - Set the `VITE_API_URL` environment variable to your HuggingFace Space URL.
+   - Set the `VITE_API_URL` environment variable to the backend URL.
    - Deploy.
 3. **CI/CD:**
-   - Configure your GitHub repository secrets: `GROQ_API_KEY`, `HF_TOKEN`, `HF_USERNAME`, `VERCEL_TOKEN`.
+   - Configure your GitHub repository secrets: `GROQ_API_KEY`, `VERCEL_TOKEN`.
 
 ## Known limitations
 - `estimated_savings_eur` in the `/inspect` response is written by the LLM, which is shown an example value (5000) in its prompt; it is not computed from any cost model. Treat it as illustrative.
@@ -147,7 +187,7 @@ Both methods hit 100% on this set — worth being honest about what that does an
 - LLM Inference: €0 (Groq)
 - Vision Inference: €0 (Local YOLOv8n)
 - Vector DB: €0 (Local ChromaDB)
-- Backend Hosting: €0 (HuggingFace Spaces)
+- Backend Hosting: €0 (your own machine, or Azure student credit for a demo)
 - Frontend Hosting: €0 (Vercel)
 - CI/CD: €0 (GitHub Actions)
 

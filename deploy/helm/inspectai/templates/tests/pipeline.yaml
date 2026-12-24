@@ -1,0 +1,42 @@
+# helm test: a camera publishes 40 frames over MQTT, then the API must report all 40 from TimescaleDB.
+# The machine name is the pod's ID, so repeated runs do not count each other's frames.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pipeline-test
+  labels:
+    role: camera   # the network policy lets cameras reach the MQTT broker
+    {{- include "inspectai.labels" . | nindent 4 }}
+  annotations: {helm.sh/hook: test, helm.sh/hook-delete-policy: before-hook-creation}
+spec:
+  restartPolicy: Never
+  initContainers:
+    - name: camera
+      {{- include "inspectai.image" .Values.image | nindent 6 }}
+      command: ["python", "-m", "streaming.producer", "--synthetic", "40", "--rate", "0", "--machine", "$(MACHINE)", "--transport", "mqtt"]
+      env:
+        - {name: MQTT_URL, value: "mqtt://mosquitto:1883"}
+        - {name: MACHINE, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}
+      resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+  containers:
+    - name: check
+      {{- include "inspectai.image" .Values.image | nindent 6 }}
+      resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+      env: [{name: MACHINE, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}]
+      command:
+        - python
+        - -c
+        - |
+          import json, os, time, urllib.request
+          url = "http://backend/api/mlops/timeseries?minutes=30&bucket=1%20hour&machine=" + os.environ["MACHINE"]
+          frames, error, deadline = 0, "", time.time() + 180
+          while frames < 40 and time.time() < deadline:
+              time.sleep(3)
+              try:
+                  body = json.load(urllib.request.urlopen(url, timeout=10))
+              except OSError as exc:   # the API answers slowly while the database is still starting
+                  error = repr(exc)
+                  continue
+              frames, error = sum(b["frames"] for b in body["buckets"]), body["error"]
+          print("frames in TimescaleDB:", frames, "of 40", error or "")
+          raise SystemExit(frames != 40)

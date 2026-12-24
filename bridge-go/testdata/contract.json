@@ -1,0 +1,90 @@
+{
+ "valid": [
+  {
+   "name": "plain",
+   "payload": "AAAAeXsiZnJhbWVfaWQiOiAiTTEtMSIsICJtYWNoaW5lIjogIk0xIiwgInBhcnRfdHlwZSI6ICJzdGVlbC1zdHJpcCIsICJjYXB0dXJlZF9hdCI6IDE4MDAwMDAwMDAuMTIzNDU2LCAibWV0YSI6IHsiaW5kZXgiOiAxfX3/2AAB",
+   "fields": {
+    "frame_id": "M1-1",
+    "machine": "M1",
+    "part_type": "steel-strip",
+    "captured_at": "1800000000.123456",
+    "meta": "{\"index\": 1}",
+    "image": "/9gAAQ=="
+   }
+  },
+  {
+   "name": "unicode, nested meta, empty image",
+   "payload": "AAAAl3siZnJhbWVfaWQiOiAiXHUwMGZjLTEiLCAibWFjaGluZSI6ICJQcmVzc2UgMyIsICJwYXJ0X3R5cGUiOiAiQmxlY2giLCAiY2FwdHVyZWRfYXQiOiAwLjEsICJtZXRhIjogeyJhIjogeyJiIjogWzEsIG51bGwsIDIuNV19LCAicyI6ICJHclx1MDBmNlx1MDBkZmUifX0=",
+   "fields": {
+    "frame_id": "ü-1",
+    "machine": "Presse 3",
+    "part_type": "Blech",
+    "captured_at": "0.1",
+    "meta": "{\"a\": {\"b\": [1, null, 2.5]}, \"s\": \"Gr\\u00f6\\u00dfe\"}",
+    "image": ""
+   }
+  },
+  {
+   "name": "large timestamp",
+   "payload": "AAAAVXsiZnJhbWVfaWQiOiAieCIsICJtYWNoaW5lIjogIk0iLCAicGFydF90eXBlIjogInAiLCAiY2FwdHVyZWRfYXQiOiAxZSsxNiwgIm1ldGEiOiB7fX1p",
+   "fields": {
+    "frame_id": "x",
+    "machine": "M",
+    "part_type": "p",
+    "captured_at": "1e+16",
+    "meta": "{}",
+    "image": "aQ=="
+   }
+  },
+  {
+   "name": "no meta",
+   "payload": "AAAAPnsiZnJhbWVfaWQiOiJmIiwibWFjaGluZSI6Ik0iLCJwYXJ0X3R5cGUiOiJwIiwiY2FwdHVyZWRfYXQiOjF9aW1n",
+   "fields": {
+    "frame_id": "f",
+    "machine": "M",
+    "part_type": "p",
+    "captured_at": "1.0",
+    "meta": "{}",
+    "image": "aW1n"
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "empty",
+   "payload": ""
+  },
+  {
+   "name": "short prefix",
+   "payload": "AAA="
+  },
+  {
+   "name": "zero header",
+   "payload": "AAAAAHh4"
+  },
+  {
+   "name": "header longer than message",
+   "payload": "AAAD53t9"
+  },
+  {
+   "name": "missing fields",
+   "payload": "AAAAAnt9aW1n"
+  },
+  {
+   "name": "not json",
+   "payload": "AAAAA25vdGltZw=="
+  },
+  {
+   "name": "not an object",
+   "payload": "AAAAA1sxXWltZw=="
+  },
+  {
+   "name": "timestamp is text",
+   "payload": "AAAAQ3siZnJhbWVfaWQiOiJmIiwibWFjaGluZSI6Ik0iLCJwYXJ0X3R5cGUiOiJwIiwiY2FwdHVyZWRfYXQiOiJzb29uIn1pbWc="
+  },
+  {
+   "name": "meta is a number",
+   "payload": "AAAAR3siZnJhbWVfaWQiOiJmIiwibWFjaGluZSI6Ik0iLCJwYXJ0X3R5cGUiOiJwIiwiY2FwdHVyZWRfYXQiOjEsIm1ldGEiOjV9aW1n"
+  }
+ ]
+}

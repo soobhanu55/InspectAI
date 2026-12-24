@@ -2,7 +2,7 @@
 
 The backend is built with FastAPI, LangGraph, and runs completely locally using free open-source models (Llama 3.3 via Groq, YOLOv8n, sentence-transformers, ChromaDB, and rank-bm25).
 
-It uses HuggingFace Spaces Docker SDK for free, always-on hosting.
+It runs with Docker Compose on one machine or on Kubernetes (`deploy/helm`, `deploy/azure`).
 
 ## Running Locally
 
