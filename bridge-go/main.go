@@ -8,9 +8,11 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -24,6 +26,7 @@ const (
 	stream      = "inspectai:frames"
 	group       = "inspectors"
 	maxLen      = 10_000
+	readyAddr   = ":9109" // opens once the subscription is active; the Kubernetes readiness probe connects to it
 )
 
 type bridge struct {
@@ -117,10 +120,18 @@ func main() {
 		pw, _ := u.User.Password()
 		o.SetUsername(u.User.Username()).SetPassword(pw)
 	}
+	ready := sync.OnceFunc(func() {
+		if _, err := net.Listen("tcp", readyAddr); err != nil {
+			slog.Error("ready_port_failed", "error", err)
+		}
+	})
 	o.SetOnConnectHandler(func(c mqtt.Client) {
 		t := c.Subscribe(topicFilter, 1, b.onMessage)
 		t.Wait()
 		slog.Info("mqtt_connected", "subscribe_error", t.Error())
+		if t.Error() == nil {
+			ready()
+		}
 	})
 	c := mqtt.NewClient(o)
 	c.Connect()

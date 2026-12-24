@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
-      - working-directory: deploy/aws   # the tests use a mocked AWS provider: no account, no cost
+      - working-directory: deploy/azure   # the tests use a mocked Azure provider: no account, no cost
         run: |
           terraform fmt -check -recursive
           terraform init -backend=false -input=false
@@ -121,6 +121,9 @@ jobs:
           for d in redis mosquitto backend stream-worker mqtt-bridge; do kubectl -n inspectai rollout status deployment/$d --timeout=600s; done
       - name: Smoke test, 40 synthetic frames from MQTT to TimescaleDB
         run: |
+          # the first camera run may start before the bridge has subscribed; every workload is ready now, so run it again
+          kubectl -n inspectai delete job smoke-camera
+          kubectl apply -f /tmp/rendered.yaml
           kubectl -n inspectai wait --for=condition=complete job/smoke-camera --timeout=300s
           kubectl -n inspectai port-forward svc/backend 7860:80 &
           sleep 5

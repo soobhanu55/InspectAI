@@ -49,7 +49,7 @@ INT8 = WEIGHTS / "neu_det_yolov8n_int8.onnx"
 
 def top_class(model, name):
     """Highest-confidence class the model reports on a real NEU-DET test image (None when it finds nothing)."""
-    result = model(Image.open(SAMPLES / name).resize((224, 224)), conf=0.25, verbose=False, device="cpu")[0]
+    result = model(Image.open(SAMPLES / name).resize((224, 224)), conf=0.25, verbose=False, device="cpu", imgsz=224)[0]
     if len(result.boxes) == 0:
         return None
     return model.names[int(result.boxes.cls[result.boxes.conf.argmax()])]

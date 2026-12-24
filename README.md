@@ -20,11 +20,11 @@ Camera / gateway → MQTT (Mosquitto, QoS 1) → bridge → Redis Stream (consum
 
 ## Tech Choices Explained
 - **Groq API (llama-3.3-70b-versatile):** Selected for its incredible speed and free tier allowing 500K tokens/day without a credit card.
-- **YOLOv8n (CPU-only):** Nano version is extremely lightweight, providing fast object detection (~200ms) on HuggingFace's free CPU tier.
+- **YOLOv8n (CPU-only):** Nano version is extremely lightweight, providing fast object detection (~200ms) on a CPU.
 - **sentence-transformers/all-MiniLM-L6-v2:** High-quality local embeddings, ensuring GDPR safety by not sending queries to an external API.
 - **cross-encoder/ms-marco-MiniLM-L-6-v2:** Used for reranking RAG results locally to improve document retrieval accuracy without extra cost.
 - **ChromaDB & rank-bm25:** Used for the Vector Database and Sparse RAG, giving a powerful hybrid search without needing a cloud database subscription.
-- **HuggingFace Spaces & Vercel:** Best-in-class free hosting for Docker/FastAPI backends and React frontends.
+- **Vercel:** free hosting for the React frontend. The backend runs locally with Docker Compose or on Kubernetes (Hugging Face now asks for a paid plan to create Docker Spaces).
 
 ## MLOps Practices Explained
 - **Prometheus counters/histograms/gauges:** inspections by machine, defect type and severity; vision and end-to-end latency; stream frames by outcome, queue delay and lag; defect rate per machine; alert events. The stream worker serves its own `/metrics` on port 9108. Earlier versions defined the latency histograms and the defect-rate gauge but never updated them; they are wired now.
@@ -76,18 +76,19 @@ helm install inspectai deploy/helm/inspectai -n inspectai --set bridge.implement
 helm test inspectai -n inspectai --logs
 ```
 
-## AWS (`deploy/aws`, Terraform)
+## Azure (`deploy/azure`, Terraform)
 
-An EKS cluster for a demo that you create, show and delete: VPC, one spot node, ECR, the EBS, metrics-server and network-policy add-ons, pod identity
-instead of stored keys, and a budget alarm. The cluster API accepts only your own IP range, and the application is not exposed to the internet because it has no login.
+A one-node AKS cluster to create, show and delete: free control plane, Cilium network policies, managed identity instead of stored keys, and an API that
+accepts only your own IP. The images come from GitHub's free registry. It is sized for an Azure for Students subscription ($100 credit, no credit card), and
+`up.sh` stops if the subscription has no spending limit. The application is not exposed to the internet because it has no login.
 
 ```bash
-cd deploy/aws
-ADMIN_CIDR=<your ip>/32 BUDGET_EMAIL=<you> ./up.sh     # shows the plan and asks first; costs money until down.sh
+cd deploy/azure        # in Azure Cloud Shell
+./up.sh                # shows the plan and asks first
 ./down.sh
 ```
 
-**Status:** validated and tested against a mocked AWS provider (`terraform test`, also in CI). It has not been applied to a real AWS account yet.
+**Status:** validated and tested against a mocked Azure provider (`terraform test`, also in CI). It has not been applied to a real subscription yet.
 
 ## Go bridge (`bridge-go`)
 
@@ -168,16 +169,13 @@ Both methods hit 100% on this set — worth being honest about what that does an
    ```
 
 ## Free Deployment Guide Step by Step
-1. **Backend (HuggingFace Spaces):**
-   - Create a new Space on HuggingFace and select "Docker" as the SDK.
-   - Set the `GROQ_API_KEY` in the space settings.
-   - Push the contents of the `inspectai` repository to the Space.
+1. **Backend:** Docker Compose on your own machine (above), or a Kubernetes cluster on student credit (`deploy/azure`).
 2. **Frontend (Vercel):**
    - Import the `frontend` folder to a new Vercel project.
-   - Set the `VITE_API_URL` environment variable to your HuggingFace Space URL.
+   - Set the `VITE_API_URL` environment variable to the backend URL.
    - Deploy.
 3. **CI/CD:**
-   - Configure your GitHub repository secrets: `GROQ_API_KEY`, `HF_TOKEN`, `HF_USERNAME`, `VERCEL_TOKEN`.
+   - Configure your GitHub repository secrets: `GROQ_API_KEY`, `VERCEL_TOKEN`.
 
 ## Known limitations
 - `estimated_savings_eur` in the `/inspect` response is written by the LLM, which is shown an example value (5000) in its prompt; it is not computed from any cost model. Treat it as illustrative.
@@ -189,7 +187,7 @@ Both methods hit 100% on this set — worth being honest about what that does an
 - LLM Inference: €0 (Groq)
 - Vision Inference: €0 (Local YOLOv8n)
 - Vector DB: €0 (Local ChromaDB)
-- Backend Hosting: €0 (HuggingFace Spaces)
+- Backend Hosting: €0 (your own machine, or Azure student credit for a demo)
 - Frontend Hosting: €0 (Vercel)
 - CI/CD: €0 (GitHub Actions)
 

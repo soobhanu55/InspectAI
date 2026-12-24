@@ -154,5 +154,6 @@ spec:
           {{- fail "bridge.implementation must be python or go" }}
           {{- end }}
           envFrom: [{configMapRef: {name: inspectai-config}}]
+          readinessProbe: {tcpSocket: {port: 9109}, periodSeconds: 2, failureThreshold: 30}   # open once the bridge has subscribed
           resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
           securityContext: {allowPrivilegeEscalation: false}

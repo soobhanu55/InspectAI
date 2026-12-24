@@ -33,12 +33,15 @@ def detect_defects(image: Image.Image) -> list[dict]:
         (settings.image_size, settings.image_size)
     )
 
+    onnx = str(settings.yolo_model).endswith(".onnx")
     results = model(
         img_resized,
         conf=settings.yolo_conf_threshold,
         verbose=False,
         # the INT8 ONNX model runs on ONNX Runtime's CPU provider; without this the input goes to the GPU when one is present
-        device="cpu" if str(settings.yolo_model).endswith(".onnx") else None,
+        device="cpu" if onnx else None,
+        # the ONNX model was exported for a fixed input size; ultralytics would otherwise feed it 640x640
+        **({"imgsz": settings.image_size} if onnx else {}),
     )
 
     detections = []
