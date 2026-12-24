@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates a one-node AKS cluster, installs the chart and runs its pipeline test. Made for Azure Cloud Shell, where
 # every tool is already installed and signed in. The node uses student credit until you run down.sh.
-#   ./up.sh                          LOCATION=polandcentral ./up.sh   if the default region is not allowed
+#   ./up.sh                          LOCATION=<region> ./up.sh   if the default region is not allowed
 set -euo pipefail
 cd "$(dirname "$0")"
 images=${IMAGES:-ghcr.io/soobhanu55}
@@ -16,7 +16,7 @@ fi
 
 ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 ip=$(curl -fsS https://api.ipify.org)
-export ARM_SUBSCRIPTION_ID TF_VAR_admin_cidr="$ip/32" TF_VAR_location="${LOCATION:-swedencentral}"
+export ARM_SUBSCRIPTION_ID TF_VAR_admin_cidr="$ip/32" TF_VAR_location="${LOCATION:-denmarkeast}"
 az provider register --namespace Microsoft.ContainerService --wait
 
 terraform init -input=false
