@@ -29,6 +29,15 @@ const (
 	readyAddr   = ":9109" // opens once the subscription is active; the Kubernetes readiness probe connects to it
 )
 
+// readyPort keeps the listener reachable. Without a reference the garbage collector closes the socket minutes later,
+// and Kubernetes then marks a working bridge as not ready.
+var readyPort net.Listener
+
+func openReadyPort(addr string) (err error) {
+	readyPort, err = net.Listen("tcp", addr)
+	return err
+}
+
 type bridge struct {
 	ctx                 context.Context
 	store               func(context.Context, frame) error
@@ -121,7 +130,7 @@ func main() {
 		o.SetUsername(u.User.Username()).SetPassword(pw)
 	}
 	ready := sync.OnceFunc(func() {
-		if _, err := net.Listen("tcp", readyAddr); err != nil {
+		if err := openReadyPort(readyAddr); err != nil {
 			slog.Error("ready_port_failed", "error", err)
 		}
 	})

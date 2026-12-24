@@ -8,9 +8,9 @@ variable "admin_cidr" {
 }
 
 variable "location" {
-  description = "Student subscriptions may only use some regions. If Azure answers RequestDisallowedByAzure, try another one."
+  description = "Student subscriptions may only use a few regions, listed in the portal under Policy > Assignments. If Azure answers RequestDisallowedByAzure, pick one of those."
   type        = string
-  default     = "swedencentral"
+  default     = "denmarkeast"
 }
 
 variable "name" {

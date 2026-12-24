@@ -6,7 +6,9 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -162,4 +164,20 @@ func TestMalformedMessagesAreDroppedAndCounted(t *testing.T) {
 	if m.acks != 1 || b.rejected.Load() != 1 {
 		t.Fatal("malformed message not dropped")
 	}
+}
+
+func TestReadyPortSurvivesGarbageCollection(t *testing.T) {
+	const addr = "127.0.0.1:19109"
+	if err := openReadyPort(addr); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 { // finalizers run in their own goroutine after a collection
+		runtime.GC()
+		time.Sleep(20 * time.Millisecond)
+	}
+	c, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatalf("the readiness port closed: %v", err)
+	}
+	c.Close()
 }

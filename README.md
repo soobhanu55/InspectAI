@@ -88,7 +88,7 @@ cd deploy/azure        # in Azure Cloud Shell
 ./down.sh
 ```
 
-**Status:** validated and tested against a mocked Azure provider (`terraform test`, also in CI). It has not been applied to a real subscription yet.
+**Status:** applied to a real Azure for Students subscription on 24 December 2026 (AKS, Denmark East): 40 of 40 test frames reached TimescaleDB, then the cluster was deleted. Output and the bug it uncovered: [docs/azure_run.md](docs/azure_run.md). CI runs `terraform test` against a mocked provider.
 
 ## Go bridge (`bridge-go`)
 
